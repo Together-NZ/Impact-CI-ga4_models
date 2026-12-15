@@ -1,5 +1,4 @@
 {% macro ga4_goal_channel(source_name, table_name, plan_code, ga4_goal_a_model) %}
-{% call ga4.ga4_dashboard_campaign_names(source(source_name, table_name)) %}
 WITH channels as (
   SELECT *,
     -- Define channel using the resolved site_name field in this CTE
@@ -125,7 +124,25 @@ END AS campaign_name_selection
  FROM campaign_base camb LEFT JOIN deduplicate_raw ON LOWER(deduplicate_raw.campaign_name_raw) = LOWER(camb.campaign_name_raw)
 ),
 funnel_campaign AS (
-     select distinct funnel, campaign_name,media_format from {{ source(source_name, table_name) }}
+  SELECT campaign_key, funnel, campaign_name, media_format, channel, publisher
+  FROM (
+    SELECT
+      LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '')) AS campaign_key,
+      funnel,
+      campaign_name,
+      media_format,
+      channel,
+      publisher,
+      ROW_NUMBER() OVER (
+        PARTITION BY LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', ''))
+        ORDER BY campaign_name, funnel, media_format, channel, publisher
+      ) AS row_number
+    FROM {{ source(source_name, table_name) }}
+    WHERE campaign_name IS NOT NULL
+      AND TRIM(campaign_name) != ''
+      AND REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '') != ''
+  )
+  WHERE row_number = 1
 ),
 
 
@@ -157,19 +174,23 @@ remove_old_campaign AS (
             WHERE LOWER(TRIM(mapped_campaign.old_campaign_name)) = LOWER(TRIM(nmf.sessionCampaignName))
         )
     )
-)
-SELECT md.*,
+),
+ga4_reporting AS (
+SELECT
+  md.* EXCEPT(channel, publisher),
+  COALESCE(NULLIF(TRIM(fc.channel), ''), md.channel) AS channel,
+  COALESCE(NULLIF(TRIM(fc.publisher), ''), md.publisher) AS publisher,
 COALESCE(fc.funnel,'OTHER') as funnel,
 CASE
-  WHEN md.campaign_name = fc.campaign_name THEN fc.media_format
+  WHEN NULLIF(TRIM(fc.media_format), '') IS NOT NULL THEN fc.media_format
 
   -- hard override for SOCIAL
   WHEN
     LOWER(COALESCE(sessionSourceMediumraw, '')) LIKE '%social%' OR
     LOWER(COALESCE(md.campaign_name,  '')) LIKE '%social%' OR
-    LOWER(TRIM(COALESCE(publisher,      ''))) LIKE '%facebook%' OR
-    LOWER(TRIM(COALESCE(publisher,      ''))) LIKE '%meta%' OR
-    LOWER(TRIM(COALESCE(publisher,      ''))) IN ('tiktok','snapchat','linkedin','twitter','x','instagram','pinterest')
+    LOWER(TRIM(COALESCE(md.publisher,      ''))) LIKE '%facebook%' OR
+    LOWER(TRIM(COALESCE(md.publisher,      ''))) LIKE '%meta%' OR
+    LOWER(TRIM(COALESCE(md.publisher,      ''))) IN ('tiktok','snapchat','linkedin','twitter','x','instagram','pinterest')
   THEN 'SOCIAL'
 
   -- everything else
@@ -222,7 +243,7 @@ CASE
 
   WHEN LOWER(COALESCE(sessionSourceMediumraw,'')) LIKE '%aud%' OR
        LOWER(COALESCE(sessionSourceMediumraw,'')) LIKE '%audience%' OR
-       LOWER(TRIM(COALESCE(publisher,''))) = 'spotify'
+       LOWER(TRIM(COALESCE(md.publisher,''))) = 'spotify'
   THEN 'AUD'
 
   WHEN LOWER(COALESCE(md.campaign_name,''))          LIKE '%vid%' OR
@@ -244,6 +265,17 @@ CASE
   ELSE 'OTHER'
 END AS media_format,
 
-FROM remove_old_campaign as md left join funnel_campaign AS fc on fc.campaign_name = md.campaign_name
-{% endcall %}
+FROM remove_old_campaign as md
+LEFT JOIN funnel_campaign AS fc
+  ON fc.campaign_key = LOWER(REGEXP_REPLACE(COALESCE(md.campaign_name, ''), r'[^a-zA-Z0-9]+', ''))
+)
+SELECT ga4_reporting.* REPLACE (
+    COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
+)
+FROM ga4_reporting
+LEFT JOIN funnel_campaign AS campaign_match
+    ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.campaign_name, ''), r'[^a-zA-Z0-9]+', '')) = campaign_match.campaign_key
+LEFT JOIN funnel_campaign AS session_match
+    ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.sessionCampaignName, ''), r'[^a-zA-Z0-9]+', '')) = session_match.campaign_key
 {% endmacro %}

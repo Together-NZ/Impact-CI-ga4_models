@@ -1,5 +1,4 @@
 {% macro ga4_goal_ecommerce(source_name, table_name,dash_source_name, dash_table_name) %}
-{% call ga4.ga4_dashboard_campaign_names(source(dash_source_name, dash_table_name)) %}
 WITH ecommerce AS (
     SELECT JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
     JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
@@ -268,19 +267,40 @@ filtered_creatives AS (
   FROM filtered_creatives_base
 ),
 funnel_decleration AS (
-     select distinct funnel, campaign_name, media_format from {{ source(dash_source_name, dash_table_name) }}
+  SELECT campaign_key, funnel, campaign_name, media_format, channel, publisher
+  FROM (
+    SELECT
+      LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '')) AS campaign_key,
+      funnel,
+      campaign_name,
+      media_format,
+      channel,
+      publisher,
+      ROW_NUMBER() OVER (
+        PARTITION BY LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', ''))
+        ORDER BY campaign_name, funnel, media_format, channel, publisher
+      ) AS row_number
+    FROM {{ source(dash_source_name, dash_table_name) }}
+    WHERE campaign_name IS NOT NULL
+      AND TRIM(campaign_name) != ''
+      AND REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '') != ''
+  )
+  WHERE row_number = 1
 ),
 formatted AS (
-SELECT md.*,
+SELECT
+  md.* EXCEPT(channel, publisher),
+  COALESCE(NULLIF(TRIM(fc.channel), ''), md.channel) AS channel,
+  COALESCE(NULLIF(TRIM(fc.publisher), ''), md.publisher) AS publisher,
 COALESCE(fc.funnel,'OTHER') as funnel,
 CASE
-  WHEN md.campaign_name = fc.campaign_name THEN fc.media_format
+  WHEN NULLIF(TRIM(fc.media_format), '') IS NOT NULL THEN fc.media_format
   WHEN
     LOWER(COALESCE(sessionSourceMediumraw, '')) LIKE '%social%' OR
     LOWER(COALESCE(md.campaign_name,  '')) LIKE '%social%' OR
-    LOWER(TRIM(COALESCE(publisher,      ''))) LIKE '%facebook%' OR
-    LOWER(TRIM(COALESCE(publisher,      ''))) LIKE '%meta%' OR
-    LOWER(TRIM(COALESCE(publisher,      ''))) IN ('tiktok','snapchat','linkedin','twitter','x','instagram','pinterest')
+    LOWER(TRIM(COALESCE(md.publisher,      ''))) LIKE '%facebook%' OR
+    LOWER(TRIM(COALESCE(md.publisher,      ''))) LIKE '%meta%' OR
+    LOWER(TRIM(COALESCE(md.publisher,      ''))) IN ('tiktok','snapchat','linkedin','twitter','x','instagram','pinterest')
   THEN 'SOCIAL'
   WHEN LOWER(COALESCE(md.campaign_name,'')) LIKE '%vod%'    OR
        LOWER(COALESCE(md.campaign_name,'')) LIKE '%vidod%'  OR
@@ -325,7 +345,7 @@ CASE
   THEN 'PERFORMANCE MAX'
   WHEN LOWER(COALESCE(sessionSourceMediumraw,'')) LIKE '%aud%' OR
        LOWER(COALESCE(sessionSourceMediumraw,'')) LIKE '%audience%' OR
-       LOWER(TRIM(COALESCE(publisher,''))) = 'spotify'
+       LOWER(TRIM(COALESCE(md.publisher,''))) = 'spotify'
   THEN 'AUD'
   WHEN LOWER(COALESCE(md.campaign_name,''))          LIKE '%vid%' OR
        LOWER(COALESCE(sessionSourceMediumraw,'')) LIKE '%vid%'
@@ -341,12 +361,21 @@ CASE
   THEN 'DEMAND GEN'
   ELSE 'OTHER'
 END AS media_format
-FROM filtered_creatives as md left join funnel_decleration AS fc on fc.campaign_name = md.campaign_name
+FROM filtered_creatives as md
+LEFT JOIN funnel_decleration AS fc
+  ON fc.campaign_key = LOWER(REGEXP_REPLACE(COALESCE(md.campaign_name, ''), r'[^a-zA-Z0-9]+', ''))
 )
-SELECT * FROM formatted
+SELECT ga4_reporting.* REPLACE (
+    COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
+)
+FROM formatted AS ga4_reporting
+LEFT JOIN funnel_decleration AS campaign_match
+    ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.campaign_name, ''), r'[^a-zA-Z0-9]+', '')) = campaign_match.campaign_key
+LEFT JOIN funnel_decleration AS session_match
+    ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.sessionCampaignName, ''), r'[^a-zA-Z0-9]+', '')) = session_match.campaign_key
 WHERE NOT (
    date between DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY) and CURRENT_DATE()
    AND ABS(DATE_DIFF(DATE(report_end_date), CURRENT_DATE(), DAY)) >= 2
 )
-{% endcall %}
 {% endmacro %}

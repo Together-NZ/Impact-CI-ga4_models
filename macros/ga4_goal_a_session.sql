@@ -14,7 +14,7 @@ WITH deduplicated_data AS (
     JSON_VALUE(data, '$.report_start_date') AS report_start_date,
     JSON_VALUE(data, '$.report_end_date') AS report_end_date,
     json_value(data,'$.sessions') AS sessions,
-    JSON_VALUE(data,'$.engagedSession') AS engagedSession,
+    COALESCE(JSON_VALUE(data, '$.engagedSessions'), JSON_VALUE(data, '$.engagedSession')) AS engagedSession,
     JSON_VALUE(data, '$.userEngagementDuration') AS userEngagementDuration,
     JSON_VALUE(data, '$.averageSessionDuration') AS averageSessionDuration,
     JSON_VALUE(data, '$.sessionMedium') AS sessionMedium,

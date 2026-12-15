@@ -1,5 +1,4 @@
 {% macro ga4_goal_channel_keyword(source_name, table_name,dash_union_source_name,dash_union_table_name) %}
-{% call ga4.ga4_dashboard_campaign_names(source(dash_union_source_name, dash_union_table_name)) %}
 
 WITH raw_data as ( SELECT
   JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
@@ -182,17 +181,44 @@ filtered_creatives as (
   from remove_outdated_data
 ),
 funnel_decleration AS (
-  SELECT DISTINCT campaign_name, funnel, media_format, channel
-  FROM {{ source(dash_union_source_name, dash_union_table_name) }}
-)
+  SELECT campaign_key, campaign_name, funnel, media_format, channel, publisher
+  FROM (
+    SELECT
+      LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '')) AS campaign_key,
+      campaign_name,
+      funnel,
+      media_format,
+      channel,
+      publisher,
+      ROW_NUMBER() OVER (
+        PARTITION BY LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', ''))
+        ORDER BY campaign_name, funnel, media_format, channel, publisher
+      ) AS row_number
+    FROM {{ source(dash_union_source_name, dash_union_table_name) }}
+    WHERE campaign_name IS NOT NULL
+      AND TRIM(campaign_name) != ''
+      AND REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '') != ''
+  )
+  WHERE row_number = 1
+),
+ga4_reporting AS (
 SELECT
-  filtered_creatives.* EXCEPT(row_num),
+  filtered_creatives.* EXCEPT(row_num, publisher),
+  COALESCE(NULLIF(TRIM(funnel_media_source.publisher), ''), filtered_creatives.publisher) AS publisher,
   COALESCE(funnel_media_source.funnel, 'OTHER') AS funnel,
-  COALESCE(funnel_media_source.media_format, 'OTHER') AS media_format,
-  -- Only campaigns present in dash_union get channel; non-overlaps stay empty
+  COALESCE(NULLIF(TRIM(funnel_media_source.media_format), ''), 'OTHER') AS media_format,
   funnel_media_source.channel AS channel
 FROM filtered_creatives
 LEFT JOIN funnel_decleration AS funnel_media_source
-  ON filtered_creatives.campaign_name = funnel_media_source.campaign_name
-{% endcall %}
+  ON funnel_media_source.campaign_key = LOWER(REGEXP_REPLACE(COALESCE(filtered_creatives.campaign_name, ''), r'[^a-zA-Z0-9]+', ''))
+)
+SELECT ga4_reporting.* REPLACE (
+    COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
+)
+FROM ga4_reporting
+LEFT JOIN funnel_decleration AS campaign_match
+    ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.campaign_name, ''), r'[^a-zA-Z0-9]+', '')) = campaign_match.campaign_key
+LEFT JOIN funnel_decleration AS session_match
+    ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.sessionCampaignName, ''), r'[^a-zA-Z0-9]+', '')) = session_match.campaign_key
 {% endmacro %}
