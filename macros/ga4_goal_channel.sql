@@ -1,4 +1,5 @@
 {% macro ga4_goal_channel(source_name, table_name, plan_code, ga4_goal_a_model) %}
+{% call ga4.ga4_dashboard_campaign_names(source(source_name, table_name)) %}
 WITH channels as (
   SELECT *,
     -- Define channel using the resolved site_name field in this CTE
@@ -244,4 +245,5 @@ CASE
 END AS media_format,
 
 FROM remove_old_campaign as md left join funnel_campaign AS fc on fc.campaign_name = md.campaign_name
+{% endcall %}
 {% endmacro %}

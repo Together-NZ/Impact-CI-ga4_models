@@ -1,4 +1,5 @@
 {% macro ga4_goal_channel_keyword(source_name, table_name,dash_union_source_name,dash_union_table_name) %}
+{% call ga4.ga4_dashboard_campaign_names(source(dash_union_source_name, dash_union_table_name)) %}
 
 WITH raw_data as ( SELECT
   JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
@@ -193,4 +194,5 @@ SELECT
 FROM filtered_creatives
 LEFT JOIN funnel_decleration AS funnel_media_source
   ON filtered_creatives.campaign_name = funnel_media_source.campaign_name
+{% endcall %}
 {% endmacro %}
