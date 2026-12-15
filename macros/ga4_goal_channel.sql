@@ -123,8 +123,9 @@ CASE WHEN
 END AS campaign_name_selection
  FROM campaign_base camb LEFT JOIN deduplicate_raw ON LOWER(deduplicate_raw.campaign_name_raw) = LOWER(camb.campaign_name_raw)
 ),
-funnel_campaign AS (
-  SELECT campaign_key, funnel, campaign_name, media_format, channel, publisher
+funnel_campaign_canonical AS (
+  SELECT campaign_key, funnel, campaign_name, media_format, channel, publisher,
+    CAST(NULL AS STRING) AS alias_campaign_name_selection
   FROM (
     SELECT
       LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '')) AS campaign_key,
@@ -143,6 +144,9 @@ funnel_campaign AS (
       AND REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '') != ''
   )
   WHERE row_number = 1
+),
+funnel_campaign AS (
+  {{ kiwirail_meta_campaign_aliases(source_name, table_name, 'funnel_campaign_canonical') }}
 ),
 
 
@@ -271,6 +275,7 @@ LEFT JOIN funnel_campaign AS fc
 )
 SELECT ga4_reporting.* REPLACE (
     COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    COALESCE(campaign_match.alias_campaign_name_selection, ga4_reporting.campaign_name_selection) AS campaign_name_selection,
     COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
 )
 FROM ga4_reporting

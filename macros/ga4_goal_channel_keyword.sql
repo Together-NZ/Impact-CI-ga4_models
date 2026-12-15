@@ -180,8 +180,9 @@ filtered_creatives as (
   end as sessionManualAdContent
   from remove_outdated_data
 ),
-funnel_decleration AS (
-  SELECT campaign_key, campaign_name, funnel, media_format, channel, publisher
+funnel_decleration_canonical AS (
+  SELECT campaign_key, campaign_name, funnel, media_format, channel, publisher,
+    CAST(NULL AS STRING) AS alias_campaign_name_selection
   FROM (
     SELECT
       LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '')) AS campaign_key,
@@ -201,6 +202,9 @@ funnel_decleration AS (
   )
   WHERE row_number = 1
 ),
+funnel_decleration AS (
+  {{ kiwirail_meta_campaign_aliases(dash_union_source_name, dash_union_table_name, 'funnel_decleration_canonical') }}
+),
 ga4_reporting AS (
 SELECT
   filtered_creatives.* EXCEPT(row_num, publisher),
@@ -214,6 +218,7 @@ LEFT JOIN funnel_decleration AS funnel_media_source
 )
 SELECT ga4_reporting.* REPLACE (
     COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    COALESCE(campaign_match.alias_campaign_name_selection, ga4_reporting.campaign_name_selection) AS campaign_name_selection,
     COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
 )
 FROM ga4_reporting

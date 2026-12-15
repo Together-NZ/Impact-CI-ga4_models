@@ -266,8 +266,9 @@ filtered_creatives AS (
     _creative_descr AS creative_descr
   FROM filtered_creatives_base
 ),
-funnel_decleration AS (
-  SELECT campaign_key, funnel, campaign_name, media_format, channel, publisher
+funnel_decleration_canonical AS (
+  SELECT campaign_key, funnel, campaign_name, media_format, channel, publisher,
+    CAST(NULL AS STRING) AS alias_campaign_name_selection
   FROM (
     SELECT
       LOWER(REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '')) AS campaign_key,
@@ -286,6 +287,9 @@ funnel_decleration AS (
       AND REGEXP_REPLACE(campaign_name, r'[^a-zA-Z0-9]+', '') != ''
   )
   WHERE row_number = 1
+),
+funnel_decleration AS (
+  {{ kiwirail_meta_campaign_aliases(dash_source_name, dash_table_name, 'funnel_decleration_canonical') }}
 ),
 formatted AS (
 SELECT
@@ -367,6 +371,7 @@ LEFT JOIN funnel_decleration AS fc
 )
 SELECT ga4_reporting.* REPLACE (
     COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    COALESCE(campaign_match.alias_campaign_name_selection, ga4_reporting.campaign_name_selection) AS campaign_name_selection,
     COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
 )
 FROM formatted AS ga4_reporting
