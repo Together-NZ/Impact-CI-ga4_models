@@ -1,4 +1,5 @@
 {% macro ga4_goal_ecommerce(source_name, table_name,dash_source_name, dash_table_name) %}
+{% call ga4.ga4_dashboard_campaign_names(source(dash_source_name, dash_table_name)) %}
 WITH ecommerce AS (
     SELECT JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
     JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
@@ -347,4 +348,5 @@ WHERE NOT (
    date between DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY) and CURRENT_DATE()
    AND ABS(DATE_DIFF(DATE(report_end_date), CURRENT_DATE(), DAY)) >= 2
 )
+{% endcall %}
 {% endmacro %}
