@@ -1,8 +1,8 @@
 {% macro ga4_goal_channel_keyword(source_name, table_name,dash_union_source_name,dash_union_table_name) %}
 
 WITH raw_data as ( SELECT
-  {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_union_source_name) }} AS sessionCampaignName,
-  {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_union_source_name) }} AS campaign_name,
+  JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
+  JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
   PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) AS date,
   JSON_VALUE(data,'$.keyEvents') AS keyEvents,
   JSON_VALUE(data,'$.sessionSourceMedium') AS sessionSourceMedium,
@@ -217,9 +217,9 @@ LEFT JOIN funnel_decleration AS funnel_media_source
   ON funnel_media_source.campaign_key = LOWER(REGEXP_REPLACE(COALESCE(filtered_creatives.campaign_name, ''), r'[^a-zA-Z0-9]+', ''))
 )
 SELECT ga4_reporting.* REPLACE (
-    COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    {{ ga4.kiwirail_great_journey_campaign_name("COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name)", dash_union_source_name) }} AS campaign_name,
     COALESCE(campaign_match.alias_campaign_name_selection, ga4_reporting.campaign_name_selection) AS campaign_name_selection,
-    COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
+    {{ ga4.kiwirail_great_journey_campaign_name("COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName)", dash_union_source_name) }} AS sessionCampaignName
 )
 FROM ga4_reporting
 LEFT JOIN funnel_decleration AS campaign_match

@@ -1,7 +1,7 @@
 {% macro ga4_goal_ecommerce(source_name, table_name,dash_source_name, dash_table_name) %}
 WITH ecommerce AS (
-    SELECT {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_source_name) }} AS campaign_name,
-    {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_source_name) }} AS sessionCampaignName,
+    SELECT JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
+    JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
     JSON_VALUE(data, '$.itemName') AS product_name,
     IF (CONTAINS_SUBSTR(JSON_VALUE(data, '$.sessionSourceMedium'), '/'),
         INITCAP(SPLIT(JSON_VALUE(data, '$.sessionSourceMedium'), '/')[SAFE_OFFSET(0)]),
@@ -370,9 +370,9 @@ LEFT JOIN funnel_decleration AS fc
   ON fc.campaign_key = LOWER(REGEXP_REPLACE(COALESCE(md.campaign_name, ''), r'[^a-zA-Z0-9]+', ''))
 )
 SELECT ga4_reporting.* REPLACE (
-    COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name) AS campaign_name,
+    {{ ga4.kiwirail_great_journey_campaign_name("COALESCE(campaign_match.campaign_name, ga4_reporting.campaign_name)", dash_source_name) }} AS campaign_name,
     COALESCE(campaign_match.alias_campaign_name_selection, ga4_reporting.campaign_name_selection) AS campaign_name_selection,
-    COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName) AS sessionCampaignName
+    {{ ga4.kiwirail_great_journey_campaign_name("COALESCE(session_match.campaign_name, ga4_reporting.sessionCampaignName)", dash_source_name) }} AS sessionCampaignName
 )
 FROM formatted AS ga4_reporting
 LEFT JOIN funnel_decleration AS campaign_match

@@ -94,5 +94,18 @@ SELECT  date,eventName,eventCount ,SAFE_CAST(eventValue AS FLOAT64) as eventValu
   ROW_NUMBER() OVER (PARTITION BY date,publisher,eventCount,SAFE_CAST(eventValue as STRING),sessionManualAdContent,
 sessionCampaignName,sessionSourceMedium,eventName) as row_num from final
 )
+{% if ga4_goal_source_name == 'ga4_transformed__great_journey' and ga4_session_source_name == 'ga4_transformed__great_journey' %}
+{# Keep distinct GA4 names through deduplication so aliases cannot collapse metrics. #}
+{% set campaign_name = ga4.kiwirail_great_journey_campaign_name('campaign_name', 'dash_union__great_journey') %}
+SELECT * REPLACE (
+  {{ campaign_name }} AS campaign_name,
+  {{ ga4.kiwirail_great_journey_campaign_name('sessionCampaignName', 'dash_union__great_journey') }} AS sessionCampaignName,
+  IF({{ campaign_name }} != campaign_name,
+     SPLIT({{ campaign_name }}, '_')[SAFE_OFFSET(1)], campaign_name_selection) AS campaign_name_selection
+)
+FROM deduplicated_final
+WHERE row_num = 1
+{% else %}
 select * from deduplicated_final where row_num=1
+{% endif %}
 {% endmacro %}
