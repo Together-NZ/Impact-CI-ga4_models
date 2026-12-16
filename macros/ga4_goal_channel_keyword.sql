@@ -1,8 +1,8 @@
 {% macro ga4_goal_channel_keyword(source_name, table_name,dash_union_source_name,dash_union_table_name) %}
 
 WITH raw_data as ( SELECT
-  JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
-  JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
+  {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_union_source_name) }} AS sessionCampaignName,
+  {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_union_source_name) }} AS campaign_name,
   PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) AS date,
   JSON_VALUE(data,'$.keyEvents') AS keyEvents,
   JSON_VALUE(data,'$.sessionSourceMedium') AS sessionSourceMedium,
@@ -203,7 +203,7 @@ funnel_decleration_canonical AS (
   WHERE row_number = 1
 ),
 funnel_decleration AS (
-  {{ kiwirail_meta_campaign_aliases(dash_union_source_name, dash_union_table_name, 'funnel_decleration_canonical') }}
+  {{ ga4.kiwirail_meta_campaign_aliases(dash_union_source_name, dash_union_table_name, 'funnel_decleration_canonical') }}
 ),
 ga4_reporting AS (
 SELECT

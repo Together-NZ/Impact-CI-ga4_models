@@ -6,8 +6,8 @@ WITH deduplicated_data AS (
     IF (CONTAINS_SUBSTR(JSON_VALUE(data, '$.sessionSourceMedium'), '/'),
         INITCAP(SPLIT(JSON_VALUE(data, '$.sessionSourceMedium'), '/')[SAFE_OFFSET(0)]),
         INITCAP(JSON_VALUE(data, '$.sessionSourceMedium'))) AS sessionSourceMedium,
-    JSON_VALUE(data, '$.sessionCampaignName') AS sessionCampaignName,
-    JSON_VALUE(data, '$.sessionCampaignName') AS campaign_name,
+    {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_union_source_name) }} AS sessionCampaignName,
+    {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_union_source_name) }} AS campaign_name,
     JSON_VALUE(data, '$.sessionManualAdContent') AS sessionManualAdContent,
 
     JSON_VALUE(data,'$.sessionSourceMedium') AS sessionSourceMediumraw,

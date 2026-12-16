@@ -1,5 +1,12 @@
 {% macro ga4_goal_channel(source_name, table_name, plan_code, ga4_goal_a_model) %}
-WITH channels as (
+WITH renamed_campaigns AS (
+  SELECT * REPLACE (
+    {{ ga4.kiwirail_great_journey_campaign_name('sessionCampaignName', source_name) }} AS sessionCampaignName,
+    {{ ga4.kiwirail_great_journey_campaign_name('campaign_name', source_name) }} AS campaign_name
+  )
+  FROM {{ ref(ga4_goal_a_model) }}
+),
+channels as (
   SELECT *,
     -- Define channel using the resolved site_name field in this CTE
     CASE 
@@ -54,7 +61,7 @@ WITH channels as (
         WHEN LOWER(site_name) LIKE '%youtube%' THEN 'Paid Display'
         ELSE 'Unknown'
     END AS channel
-  FROM {{ ref(ga4_goal_a_model) }}
+  FROM renamed_campaigns
 ),with_channel AS (
 select *,
   CASE 
@@ -146,7 +153,7 @@ funnel_campaign_canonical AS (
   WHERE row_number = 1
 ),
 funnel_campaign AS (
-  {{ kiwirail_meta_campaign_aliases(source_name, table_name, 'funnel_campaign_canonical') }}
+  {{ ga4.kiwirail_meta_campaign_aliases(source_name, table_name, 'funnel_campaign_canonical') }}
 ),
 
 

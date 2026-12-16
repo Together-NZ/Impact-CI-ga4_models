@@ -1,7 +1,7 @@
 {% macro ga4_goal_ecommerce(source_name, table_name,dash_source_name, dash_table_name) %}
 WITH ecommerce AS (
-    SELECT JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
-    JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
+    SELECT {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_source_name) }} AS campaign_name,
+    {{ ga4.kiwirail_great_journey_campaign_name("JSON_VALUE(data, '$.sessionCampaignName')", dash_source_name) }} AS sessionCampaignName,
     JSON_VALUE(data, '$.itemName') AS product_name,
     IF (CONTAINS_SUBSTR(JSON_VALUE(data, '$.sessionSourceMedium'), '/'),
         INITCAP(SPLIT(JSON_VALUE(data, '$.sessionSourceMedium'), '/')[SAFE_OFFSET(0)]),
@@ -289,7 +289,7 @@ funnel_decleration_canonical AS (
   WHERE row_number = 1
 ),
 funnel_decleration AS (
-  {{ kiwirail_meta_campaign_aliases(dash_source_name, dash_table_name, 'funnel_decleration_canonical') }}
+  {{ ga4.kiwirail_meta_campaign_aliases(dash_source_name, dash_table_name, 'funnel_decleration_canonical') }}
 ),
 formatted AS (
 SELECT
