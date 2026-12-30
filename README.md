@@ -35,3 +35,25 @@ Validated by a full rebuild of Kiwibank's goal, session, ecommerce, combined,
 and eleven brand-split outputs. No excluded rows remained; non-mapped Google
 CPC records and history from January 2024 were retained. Kiwibank's ecommerce
 source was empty at validation time.
+
+## v1.3.0: BigQuery Data Transfer mode
+
+`ga4_goal_a`, `ga4_goal_a_session` and `ga4_goal_ecommerce` accept
+`from_transfer=true`. In this mode `source_name` and `table_name` point at a
+partitioned GA4 Data Transfer custom report table (`p_ga4_...`). The macros read
+its columns directly, skip deduplication, and drop the `_sdc_*`,
+`report_start_date`, `report_end_date` and `row_num` columns. Incremental runs
+overwrite the last 30 days (`ga4_transfer_lookback_days`).
+
+- `history_source_name` (and optional `history_table_name`): legacy tap-ga4 raw
+  source used for dates the transfer does not cover. When
+  `REFERENCE_GA4_RAW_BIGQUERY_DATASET` is set for staging, the legacy path runs
+  against that source.
+- `include_host_name=true`: the goal report includes `hostName`.
+- `include_session_medium=false`: the session report has no `sessionMedium`.
+- `lowercase_google_cpc=true`: case-insensitive `google / cpc` fallback in the
+  session classification.
+
+Set `on_schema_change='sync_all_columns'` on existing incremental models so the
+removed columns are dropped without a full refresh. Without `from_transfer` the
+macros behave as before.

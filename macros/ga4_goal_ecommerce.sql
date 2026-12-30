@@ -1,4 +1,30 @@
-{% macro ga4_goal_ecommerce(source_name, table_name,dash_source_name, dash_table_name) %}
+{% macro ga4_goal_ecommerce(source_name, table_name,dash_source_name, dash_table_name, from_transfer=false, history_source_name=none, history_table_name=none) %}
+{%- set use_transfer = ga4.ga4_use_transfer(from_transfer, history_source_name) %}
+{%- if from_transfer and not use_transfer %}
+{%- set source_name = history_source_name %}
+{%- set table_name = history_table_name or table_name %}
+{%- endif %}
+{% if use_transfer %}
+WITH transfer_input AS (
+  {{ ga4.ga4_transfer_input(source_name, table_name, [('date', 'STRING'), ('sessionSourceMedium', 'STRING'), ('sessionCampaignName', 'STRING'), ('sessionManualAdContent', 'STRING'), ('itemName', 'STRING'), ('itemVariant', 'STRING'), ('itemsPurchased', 'FLOAT64'), ('itemRevenue', 'FLOAT64')], history_source_name, history_table_name, ['date', 'sessionSourceMedium', 'sessionCampaignName', 'sessionManualAdContent', 'itemName', 'itemVariant']) }}
+),
+deduplicated_data AS (
+    SELECT g.sessionCampaignName AS campaign_name,
+    g.sessionCampaignName AS sessionCampaignName,
+    g.itemName AS product_name,
+    IF (CONTAINS_SUBSTR(g.sessionSourceMedium, '/'),
+        INITCAP(SPLIT(g.sessionSourceMedium, '/')[SAFE_OFFSET(0)]),
+        INITCAP(g.sessionSourceMedium)) AS sessionSourceMedium,
+    g.sessionSourceMedium AS sessionSourceMediumraw,
+    PARSE_DATE('%Y%m%d', g.date) AS date,
+    g.itemRevenue AS itemRevenue,
+    SAFE_CAST(g.itemsPurchased AS INT64) AS itemsPurchased,
+    g.sessionManualAdContent AS sessionManualAdContent,
+    g.itemVariant AS itemVariant,
+    {{ ga4.ga4_goal_ecommerce_site_name('g.sessionSourceMedium', 'g.sessionCampaignName') }}
+    FROM transfer_input AS g
+),
+{% else %}
 WITH ecommerce AS (
     SELECT JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
     JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
@@ -15,71 +41,7 @@ WITH ecommerce AS (
     JSON_VALUE(data,'$.itemVariant') AS itemVariant,
     JSON_VALUE(data,'$.report_start_date') AS report_start_date,
     JSON_VALUE(data,'$.report_end_date') AS report_end_date,
-    CASE 
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%organic%' THEN 'organic_search'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%direct%' 
-              AND JSON_VALUE(data, '$.sessionCampaignName') NOT LIKE 'wat-' THEN 'direct'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%email%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%mailout%' 
-              OR (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%automated%' 
-                  AND LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%email%') THEN 'email'
-        WHEN (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%facebook%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%instagram%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%social%')
-              AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpm%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpc%') THEN 'facebook'
-        WHEN JSON_VALUE(data, '$.sessionSourceMedium') LIKE '%google / cpc%' 
-            AND (LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%search%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%sem%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%performance max%'
-                  or lower(json_value(data, '$.sessionCampaignName')) like '%pmax%')
-            AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%google / cpc%' 
-                  AND LOWER(JSON_VALUE(data, '$.sessionCampaignName')) NOT LIKE '%_uow0%'
-                  AND LOWER(JSON_VALUE(data, '$.sessionCampaignName')) NOT LIKE '%wat-%') THEN 'google_ads_search'
-        WHEN (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%googleads%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%googleads%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%native%' 
-              OR (LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%demand%' 
-                  AND LOWER(JSON_VALUE(data, '$.sessionCampaignName')) LIKE '%gen%'))
-            OR (JSON_VALUE(data, '$.sessionSourceMedium') LIKE '%google / cpc%' 
-                  AND JSON_VALUE(data, '$.sessionCampaignName') LIKE 'wat-%')
-            OR (JSON_VALUE(data, '$.sessionSourceMedium') LIKE '%google / cpc%' 
-                  AND JSON_VALUE(data, '$.sessionCampaignName') LIKE '_uow%'
-                  AND LOWER(JSON_VALUE(data, '$.sessionCampaignName')) NOT LIKE '%sem%'
-                  AND LOWER(JSON_VALUE(data, '$.sessionCampaignName')) NOT LIKE '%search%') THEN 'demand_gen'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%kargo%'  
-            AND LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) NOT LIKE '%referral%' THEN 'kargo'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%linkedin%' 
-            AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpm%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpc%') THEN 'linkedin'
-        WHEN ((LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%facebook%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%instagram%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%twitter%' 
-              OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%linkedin%')
-              AND LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) NOT LIKE '%cpm%' 
-              AND LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) NOT LIKE '%cpc%')
-            OR ((LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%facebook%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%instagram%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%twitter%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%linkedin%')
-                  AND JSON_VALUE(data, '$.sessionSourceMedium') LIKE '%referral%') THEN 'own_social'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%referral%' THEN 'referral'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%snapchat%' 
-            AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpm%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpc%') THEN 'snapchat'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%spotify%'  
-            AND LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) NOT LIKE '%referral%' THEN 'spotify'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%stuff%'  
-            AND LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) NOT LIKE '%referral%' THEN 'stuff'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%tiktok%' 
-            AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpm%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpc%') THEN 'tiktok'
-        WHEN LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%twitter%' 
-            AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpm%' 
-                  OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpc%') THEN 'twitter'
-        WHEN LOWER(JSON_VALUE(data,'$.sessionSourceMedium')) LIKE '%google / cpc%' THEN 'google_ads_search'
-        ELSE SPLIT(JSON_VALUE(data, '$.sessionSourceMedium'),'/')[OFFSET(0)]
-    END AS site_name
+    {{ ga4.ga4_goal_ecommerce_site_name("JSON_VALUE(data, '$.sessionSourceMedium')", "JSON_VALUE(data, '$.sessionCampaignName')") }}
     FROM {{ source(source_name, table_name) }}
     {% if is_incremental() %}
     WHERE
@@ -97,6 +59,7 @@ deduplicated_data AS (
      ORDER BY _sdc_extracted_at DESC) as row_num
     from ecommerce 
 ),
+{% endif %}
 channels AS (
 SELECT *,
     CASE 
@@ -152,7 +115,7 @@ SELECT *,
         ELSE 'Unknown'
     END AS channel
 FROM deduplicated_data
-WHERE row_num = 1),
+{% if not use_transfer %}WHERE row_num = 1{% endif %}),
 with_channel AS (
 select *,
   CASE 
@@ -379,8 +342,10 @@ LEFT JOIN funnel_decleration AS campaign_match
     ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.campaign_name, ''), r'[^a-zA-Z0-9]+', '')) = campaign_match.campaign_key
 LEFT JOIN funnel_decleration AS session_match
     ON LOWER(REGEXP_REPLACE(COALESCE(ga4_reporting.sessionCampaignName, ''), r'[^a-zA-Z0-9]+', '')) = session_match.campaign_key
+{% if not use_transfer %}
 WHERE NOT (
    date between DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY) and CURRENT_DATE()
    AND ABS(DATE_DIFF(DATE(report_end_date), CURRENT_DATE(), DAY)) >= 2
 )
+{% endif %}
 {% endmacro %}
