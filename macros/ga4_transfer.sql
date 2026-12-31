@@ -349,7 +349,7 @@ keyword_rows AS (
     g.sessionCampaignName AS sessionCampaignName,
     g.sessionCampaignName AS campaign_name,
     PARSE_DATE('%Y%m%d', g.date) AS date,
-    CAST(g.keyEvents AS STRING) AS keyEvents,
+    CAST(g.keyEvents AS FLOAT64) AS keyEvents,
     g.sessionSourceMedium AS sessionSourceMedium,
     g.eventName AS eventName,
     g.googleAdsKeyword AS googleAdsKeyWord,

@@ -19,8 +19,8 @@ deduplicated_data AS (
     g.sessionManualAdContent AS sessionManualAdContent,
     g.sessionSourceMedium AS sessionSourceMediumraw,
     g.eventName AS eventName,
-    SAFE_CAST(g.eventCount AS INT64) AS eventCount,
-    SAFE_CAST(g.eventValue AS STRING) AS eventValue,
+    CAST(g.eventCount AS FLOAT64) AS eventCount,
+    CAST(g.eventValue AS FLOAT64) AS eventValue,
     g.hostName AS hostName,
     CAST(NULL AS STRING) AS serviceType,
     {{ ga4.ga4_goal_a_site_name('g.sessionSourceMedium', 'g.sessionCampaignName') }}

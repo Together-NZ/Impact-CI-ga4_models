@@ -18,10 +18,10 @@ deduplicated_data AS (
     g.sessionCampaignName AS campaign_name,
     g.sessionManualAdContent AS sessionManualAdContent,
     g.sessionSourceMedium AS sessionSourceMediumraw,
-    CAST(g.sessions AS STRING) AS sessions,
-    CAST(g.engagedSessions AS STRING) AS engagedSession,
-    CAST(g.userEngagementDuration AS STRING) AS userEngagementDuration,
-    CAST(g.averageSessionDuration AS STRING) AS averageSessionDuration,
+    CAST(g.sessions AS FLOAT64) AS sessions,
+    CAST(g.engagedSessions AS FLOAT64) AS engagedSession,
+    CAST(g.userEngagementDuration AS FLOAT64) AS userEngagementDuration,
+    CAST(g.averageSessionDuration AS FLOAT64) AS averageSessionDuration,
     g.sessionMedium AS sessionMedium,
     {{ ga4.ga4_goal_a_session_site_name('g.sessionSourceMedium', 'g.sessionCampaignName', lowercase_google_cpc) }}
   FROM transfer_input AS g

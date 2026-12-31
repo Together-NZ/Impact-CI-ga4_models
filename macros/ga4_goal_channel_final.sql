@@ -1,4 +1,5 @@
-{% macro ga4_goal_channel_final(ga4_session_source_name, ga4_session_table_name, ga4_goal_source_name, ga4_goal_table_name) %}
+{% macro ga4_goal_channel_final(ga4_session_source_name, ga4_session_table_name, ga4_goal_source_name, ga4_goal_table_name, from_transfer=false) %}
+{%- set count_type = 'FLOAT64' if from_transfer else 'INT64' %}
 WITH 
 table1 AS (SELECT
   -- keep your dimensions here
@@ -30,7 +31,7 @@ table2 AS (
     SELECT * FROM {{ source(ga4_goal_source_name, ga4_goal_table_name) }}
 ),
 union_table AS (
-SELECT date,eventName,safe_cast(eventCount AS INT64) as eventCount,safe_cast(eventValue AS FLOAT64) as eventValue, campaign_name, publisher, sessionSourceMedium, sessionCampaignName, sessionSourceMediumraw, site_name, channel, campaign_name_selection, sessionManualAdContent, funnel, media_format FROM table1
+SELECT date,eventName,safe_cast(eventCount AS {{ count_type }}) as eventCount,safe_cast(eventValue AS FLOAT64) as eventValue, campaign_name, publisher, sessionSourceMedium, sessionCampaignName, sessionSourceMediumraw, site_name, channel, campaign_name_selection, sessionManualAdContent, funnel, media_format FROM table1
 UNION ALL
 SELECT  date,eventName,eventCount ,SAFE_CAST(eventValue AS FLOAT64) as eventValue , campaign_name, publisher, sessionSourceMedium, sessionCampaignName, sessionSourceMediumraw, site_name, channel, campaign_name_selection, sessionManualAdContent, funnel, media_format FROM table2
 ),
@@ -86,12 +87,12 @@ deduplicated_joint AS (
   select * from joint 
 ),
 final AS (
-SELECT date,eventName,safe_cast(eventCount AS INT64) as eventCount,safe_cast(eventValue AS FLOAT64) as eventValue, campaign_name, publisher, sessionSourceMedium, sessionCampaignName, sessionSourceMediumraw, site_name, channel, campaign_name_selection, sessionManualAdContent, funnel, media_format FROM table2
+SELECT date,eventName,safe_cast(eventCount AS {{ count_type }}) as eventCount,safe_cast(eventValue AS FLOAT64) as eventValue, campaign_name, publisher, sessionSourceMedium, sessionCampaignName, sessionSourceMediumraw, site_name, channel, campaign_name_selection, sessionManualAdContent, funnel, media_format FROM table2
 UNION ALL
 SELECT  date,eventName,eventCount ,SAFE_CAST(eventValue AS FLOAT64) as eventValue , campaign_name, publisher, sessionSourceMedium, sessionCampaignName, sessionSourceMediumraw, site_name, channel, campaign_name_selection, sessionManualAdContent, funnel, media_format FROM deduplicated_joint)
 ,deduplicated_final as (
   select *,
-  ROW_NUMBER() OVER (PARTITION BY date,publisher,eventCount,SAFE_CAST(eventValue as STRING),sessionManualAdContent,
+  ROW_NUMBER() OVER (PARTITION BY date,publisher,{% if from_transfer %}SAFE_CAST(eventCount as STRING){% else %}eventCount{% endif %},SAFE_CAST(eventValue as STRING),sessionManualAdContent,
 sessionCampaignName,sessionSourceMedium,eventName) as row_num from final
 )
 {% if ga4_goal_source_name == 'ga4_transformed__great_journey' and ga4_session_source_name == 'ga4_transformed__great_journey' %}
@@ -106,6 +107,6 @@ SELECT * REPLACE (
 FROM deduplicated_final
 WHERE row_num = 1
 {% else %}
-select * from deduplicated_final where row_num=1
+{% if from_transfer %}select * replace(cast(row_num as FLOAT64) as row_num) from deduplicated_final where row_num=1{% else %}select * from deduplicated_final where row_num=1{% endif %}
 {% endif %}
 {% endmacro %}

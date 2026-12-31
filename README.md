@@ -71,6 +71,17 @@ Releases for the Data Transfer line are tagged `data-transfer-vX.Y.Z`.
 
 The transfer report needs `date`, `eventName`, `googleAdsKeyword`,
 `sessionSourceMedium`, `sessionCampaignName`, `sessionManualAdContent` and
-`keyEvents`. `keyEvents` stays a string, and `report_start_date` and
+`keyEvents`. `report_start_date` and
 `report_end_date` are dropped, so set `on_schema_change='sync_all_columns'` on
 existing incremental models and any incremental models that select from them.
+
+## data-transfer-v1.2.0: FLOAT64 metrics
+
+In transfer mode every numeric output column is `FLOAT64`: `eventCount`,
+`eventValue`, `sessions`, `engagedSession`, `userEngagementDuration`,
+`averageSessionDuration`, `itemsPurchased`, `itemRevenue` and `keyEvents`.
+Pass `from_transfer=true` to `ga4_goal_channel_final` so its `eventCount` and
+`row_num` are `FLOAT64` too. Without it the macro behaves as before.
+
+BigQuery cannot change these column types in place, so run a dbt full refresh
+on existing incremental models after upgrading.

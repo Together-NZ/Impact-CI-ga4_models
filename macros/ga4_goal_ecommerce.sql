@@ -17,8 +17,8 @@ deduplicated_data AS (
         INITCAP(g.sessionSourceMedium)) AS sessionSourceMedium,
     g.sessionSourceMedium AS sessionSourceMediumraw,
     PARSE_DATE('%Y%m%d', g.date) AS date,
-    g.itemRevenue AS itemRevenue,
-    SAFE_CAST(g.itemsPurchased AS INT64) AS itemsPurchased,
+    CAST(g.itemRevenue AS FLOAT64) AS itemRevenue,
+    CAST(g.itemsPurchased AS FLOAT64) AS itemsPurchased,
     g.sessionManualAdContent AS sessionManualAdContent,
     g.itemVariant AS itemVariant,
     {{ ga4.ga4_goal_ecommerce_site_name('g.sessionSourceMedium', 'g.sessionCampaignName') }}
