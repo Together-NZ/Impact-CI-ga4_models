@@ -57,3 +57,20 @@ overwrite the last 30 days (`ga4_transfer_lookback_days`).
 Set `on_schema_change='sync_all_columns'` on existing incremental models so the
 removed columns are dropped without a full refresh. Without `from_transfer` the
 macros behave as before.
+
+## data-transfer-v1.1.0: keyword models
+
+Releases for the Data Transfer line are tagged `data-transfer-vX.Y.Z`.
+`data-transfer-v1.0.0` is the same code as `v1.3.0`.
+
+- `ga4_goal_channel_keyword` accepts `from_transfer=true` and then reads only
+  the transfer table. Without it the macro behaves as before.
+- `ga4_goal_a_keyword` builds the base keyword rows from a transfer table for
+  clients that keep their own channel model. `lowercase_google_cpc=true` adds
+  the case-insensitive `google / cpc` fallback.
+
+The transfer report needs `date`, `eventName`, `googleAdsKeyword`,
+`sessionSourceMedium`, `sessionCampaignName`, `sessionManualAdContent` and
+`keyEvents`. `keyEvents` stays a string, and `report_start_date` and
+`report_end_date` are dropped, so set `on_schema_change='sync_all_columns'` on
+existing incremental models and any incremental models that select from them.

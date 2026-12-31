@@ -270,3 +270,91 @@ CASE
         ELSE SPLIT({{ ssm }},'/')[OFFSET(0)]
     END AS site_name
 {% endmacro %}
+
+{% macro ga4_keyword_site_name(ssm, scn, lowercase_google_cpc=false) %}
+CASE 
+        WHEN LOWER({{ ssm }}) LIKE '%organic%' THEN 'organic_search'
+        WHEN LOWER({{ ssm }}) LIKE '%direct%' 
+              AND {{ scn }} NOT LIKE 'wat-' THEN 'direct'
+        WHEN LOWER({{ ssm }}) LIKE '%email%' 
+              OR LOWER({{ ssm }}) LIKE '%mailout%' 
+              OR (LOWER({{ ssm }}) LIKE '%automated%' 
+                  AND LOWER({{ scn }}) LIKE '%email%') THEN 'email'
+        WHEN (LOWER({{ ssm }}) LIKE '%facebook%' 
+              OR LOWER({{ ssm }}) LIKE '%instagram%' 
+              OR LOWER({{ ssm }}) LIKE '%social%')
+              AND (LOWER({{ ssm }}) LIKE '%cpm%' 
+                  OR LOWER({{ ssm }}) LIKE '%cpc%') THEN 'facebook'
+        WHEN {{ ssm }} LIKE '%google / cpc%' 
+            AND (LOWER({{ scn }}) LIKE '%search%' 
+                  OR LOWER({{ scn }}) LIKE '%sem%' 
+                  OR LOWER({{ scn }}) LIKE '%performance max%'
+                  or lower({{ scn }}) like '%pmax%')
+            AND (LOWER({{ ssm }}) LIKE '%google / cpc%' 
+                  AND LOWER({{ scn }}) NOT LIKE '%_uow0%'
+                  AND LOWER({{ scn }}) NOT LIKE '%wat-%') THEN 'google_ads_search'
+        WHEN (LOWER({{ ssm }}) LIKE '%googleads%' 
+              OR LOWER({{ scn }}) LIKE '%googleads%' 
+              OR LOWER({{ scn }}) LIKE '%native%' 
+              OR (LOWER({{ scn }}) LIKE '%demand%' 
+                  AND LOWER({{ scn }}) LIKE '%gen%'))
+            OR ({{ ssm }} LIKE '%google / cpc%' 
+                  AND {{ scn }} LIKE 'wat-%')
+            OR ({{ ssm }} LIKE '%google / cpc%' 
+                  AND {{ scn }} LIKE '_uow%'
+                  AND LOWER({{ scn }}) NOT LIKE '%sem%'
+              AND LOWER({{ scn }}) NOT LIKE '%search%') THEN 'demand_gen'
+        WHEN LOWER({{ ssm }}) LIKE '%kargo%'  
+            AND LOWER({{ ssm }}) NOT LIKE '%referral%' THEN 'kargo'
+        WHEN LOWER({{ ssm }}) LIKE '%linkedin%' 
+            AND (LOWER({{ ssm }}) LIKE '%cpm%' 
+                  OR LOWER({{ ssm }}) LIKE '%cpc%') THEN 'linkedin'
+        WHEN ((LOWER({{ ssm }}) LIKE '%facebook%' 
+              OR LOWER({{ ssm }}) LIKE '%instagram%' 
+              OR LOWER({{ ssm }}) LIKE '%twitter%' 
+              OR LOWER({{ ssm }}) LIKE '%linkedin%')
+              AND LOWER({{ ssm }}) NOT LIKE '%cpm%' 
+              AND LOWER({{ ssm }}) NOT LIKE '%cpc%')
+            OR ((LOWER({{ ssm }}) LIKE '%facebook%' 
+                  OR LOWER({{ ssm }}) LIKE '%instagram%' 
+                  OR LOWER({{ ssm }}) LIKE '%twitter%' 
+                  OR LOWER({{ ssm }}) LIKE '%linkedin%')
+                  AND {{ ssm }} LIKE '%referral%') THEN 'own_social'
+        WHEN LOWER({{ ssm }}) LIKE '%referral%' THEN 'referral'
+        WHEN LOWER({{ ssm }}) LIKE '%snapchat%' 
+            AND (LOWER({{ ssm }}) LIKE '%cpm%' 
+                  OR LOWER({{ ssm }}) LIKE '%cpc%') THEN 'snapchat'
+        WHEN LOWER({{ ssm }}) LIKE '%spotify%'  
+            AND LOWER({{ ssm }}) NOT LIKE '%referral%' THEN 'spotify'
+        WHEN LOWER({{ ssm }}) LIKE '%stuff%'  
+            AND LOWER({{ ssm }}) NOT LIKE '%referral%' THEN 'stuff'
+        WHEN LOWER({{ ssm }}) LIKE '%tiktok%' 
+            AND (LOWER({{ ssm }}) LIKE '%cpm%' 
+                  OR LOWER({{ ssm }}) LIKE '%cpc%') THEN 'tiktok'
+        WHEN LOWER({{ ssm }}) LIKE '%twitter%' 
+            AND (LOWER({{ ssm }}) LIKE '%cpm%' 
+                  OR LOWER({{ ssm }}) LIKE '%cpc%') THEN 'twitter'
+        {% if lowercase_google_cpc %}WHEN LOWER({{ ssm }}) LIKE '%google / cpc%' THEN 'google_ads_search'
+        {% endif %}ELSE SPLIT({{ ssm }},'/')[OFFSET(0)]
+    END AS site_name
+{% endmacro %}
+
+{# Transfer-mode keyword rows, shared by ga4_goal_channel_keyword and ga4_goal_a_keyword. #}
+{% macro ga4_keyword_transfer_rows(source_name, table_name, lowercase_google_cpc=false) %}
+WITH transfer_input AS (
+  {{ ga4.ga4_transfer_input(source_name, table_name, [('date', 'STRING'), ('sessionSourceMedium', 'STRING'), ('sessionCampaignName', 'STRING'), ('sessionManualAdContent', 'STRING'), ('eventName', 'STRING'), ('googleAdsKeyword', 'STRING'), ('keyEvents', 'FLOAT64')]) }}
+),
+keyword_rows AS (
+  SELECT
+    g.sessionCampaignName AS sessionCampaignName,
+    g.sessionCampaignName AS campaign_name,
+    PARSE_DATE('%Y%m%d', g.date) AS date,
+    CAST(g.keyEvents AS STRING) AS keyEvents,
+    g.sessionSourceMedium AS sessionSourceMedium,
+    g.eventName AS eventName,
+    g.googleAdsKeyword AS googleAdsKeyWord,
+    g.sessionManualAdContent AS sessionManualAdContent,
+    {{ ga4.ga4_keyword_site_name('g.sessionSourceMedium', 'g.sessionCampaignName', lowercase_google_cpc) }}
+  FROM transfer_input AS g
+),
+{% endmacro %}

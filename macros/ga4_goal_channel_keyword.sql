@@ -1,5 +1,11 @@
-{% macro ga4_goal_channel_keyword(source_name, table_name,dash_union_source_name,dash_union_table_name) %}
+{% macro ga4_goal_channel_keyword(source_name, table_name,dash_union_source_name,dash_union_table_name, from_transfer=false) %}
 
+{% if from_transfer %}
+{{ ga4.ga4_keyword_transfer_rows(source_name, table_name) }}
+deduplicated AS (
+  SELECT * FROM keyword_rows
+),
+{% else %}
 WITH raw_data as ( SELECT
   JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
   JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
@@ -95,6 +101,7 @@ WITH raw_data as ( SELECT
 deduplicated AS (
   SELECT * FROM raw_data WHERE row_num = 1
 ),
+{% endif %}
 with_publisher AS (
   SELECT *,
     CASE 
@@ -163,10 +170,12 @@ semi_final AS (
 ),
 remove_outdated_data AS (
   SELECT * FROM semi_final
+{% if not from_transfer %}
   WHERE NOT (
      date between DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY) and CURRENT_DATE()
      AND  ABS(DATE_DIFF(DATE(report_end_date), CURRENT_DATE(), DAY)) >=2
   )
+{% endif %}
 ),
 filtered_creatives as (
   SELECT * except(sessionManualAdContent),
@@ -207,7 +216,7 @@ funnel_decleration AS (
 ),
 ga4_reporting AS (
 SELECT
-  filtered_creatives.* EXCEPT(row_num, publisher),
+  filtered_creatives.* EXCEPT({% if not from_transfer %}row_num, {% endif %}publisher),
   COALESCE(NULLIF(TRIM(funnel_media_source.publisher), ''), filtered_creatives.publisher) AS publisher,
   COALESCE(funnel_media_source.funnel, 'OTHER') AS funnel,
   COALESCE(NULLIF(TRIM(funnel_media_source.media_format), ''), 'OTHER') AS media_format,
