@@ -50,14 +50,14 @@ WITH ecommerce AS (
     {% endif %}
 ),
 deduplicated_data AS (
-    select *,
-    
-    ROW_NUMBER() OVER (PARTITION BY 
-    campaign_name,
-    product_name,
-    sessionSourceMedium,date,sessionManualAdContent,site_name,itemVariant
-     ORDER BY _sdc_extracted_at DESC) as row_num
-    from ecommerce 
+    SELECT *,
+        -- The display source drops the medium, merging e.g. contactapp / android and contactapp / ios.
+        ROW_NUMBER() OVER (
+            PARTITION BY campaign_name, product_name, sessionSourceMediumraw,
+                         date, sessionManualAdContent, site_name, itemVariant
+            ORDER BY _sdc_extracted_at DESC
+        ) AS row_num
+    FROM ecommerce
 ),
 {% endif %}
 channels AS (

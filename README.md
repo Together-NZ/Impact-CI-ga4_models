@@ -15,6 +15,16 @@ Try running the following commands:
 - Check out [the blog](https://blog.getdbt.com/) for the latest news on dbt's development and best practices
 # Impact-CI-ga4_models
 
+## v1.3.1: preserve ecommerce source and medium
+
+`ga4_goal_ecommerce` now deduplicates tap-ga4 rows using the full
+`sessionSourceMediumraw` value. For example, `contactapp / android` and
+`contactapp / ios` remain separate even though their display source is the
+same. Repeated exports of the same key still use the latest extraction.
+Data Transfer mode is unchanged.
+
+Full-refresh existing ecommerce models and their downstream reports to
+correct historical dates outside the incremental window.
 
 ## v1.1.0: exclude mapped old Google CPC campaign attribution
 
