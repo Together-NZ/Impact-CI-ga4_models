@@ -15,6 +15,26 @@ Try running the following commands:
 - Check out [the blog](https://blog.getdbt.com/) for the latest news on dbt's development and best practices
 # Impact-CI-ga4_models
 
+## v1.3.2: keep the complete daily tap-ga4 report
+
+For events, sessions, keyword and ecommerce reports, select the newest
+`_sdc_sync_started_at` per GA4 date. One sync can contain several batches
+and multiple valid records with identical visible dimensions. This assumes
+each tap run exports complete days, not partial deltas. Dates without a
+sync ID use the previous per-key fallback, now including `hostName` for
+ecommerce.
+
+The non-transfer final channel model keeps each input row and emits average
+duration with that row's own session count. It no longer joins session rows
+on display labels or deduplicates by equal counts. Campaign exclusions and
+the output schema are unchanged. Session totals should be reconciled against
+the API using the same report dimensions, not against a date-only report.
+
+Rebuild base models before their channels, then final and brand outputs.
+Incremental base models refresh the latest 30 days. Check raw coverage
+before rebuilding older partitions. To run the BigQuery fixture tests with
+application default credentials, run `python integration_tests/test_tap.py`.
+
 ## v1.3.1: preserve ecommerce source and medium
 
 `ga4_goal_ecommerce` now deduplicates tap-ga4 rows using the full

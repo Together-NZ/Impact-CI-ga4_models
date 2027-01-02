@@ -25,7 +25,13 @@ deduplicated_data AS (
     FROM transfer_input AS g
 ),
 {% else %}
-WITH ecommerce AS (
+WITH tap_rows AS (
+    {{ ga4.ga4_tap_rows(source_name, table_name, [
+        'sessionCampaignName', 'itemName', 'sessionSourceMedium',
+        'sessionManualAdContent', 'itemVariant', 'hostName'
+    ]) }}
+),
+deduplicated_data AS (
     SELECT JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
     JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
     JSON_VALUE(data, '$.itemName') AS product_name,
@@ -41,23 +47,9 @@ WITH ecommerce AS (
     JSON_VALUE(data,'$.itemVariant') AS itemVariant,
     JSON_VALUE(data,'$.report_start_date') AS report_start_date,
     JSON_VALUE(data,'$.report_end_date') AS report_end_date,
-    {{ ga4.ga4_goal_ecommerce_site_name("JSON_VALUE(data, '$.sessionSourceMedium')", "JSON_VALUE(data, '$.sessionCampaignName')") }}
-    FROM {{ source(source_name, table_name) }}
-    {% if is_incremental() %}
-    WHERE
-      _sdc_batched_at >= TIMESTAMP(DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY))
-      AND PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-    {% endif %}
-),
-deduplicated_data AS (
-    SELECT *,
-        -- The display source drops the medium, merging e.g. contactapp / android and contactapp / ios.
-        ROW_NUMBER() OVER (
-            PARTITION BY campaign_name, product_name, sessionSourceMediumraw,
-                         date, sessionManualAdContent, site_name, itemVariant
-            ORDER BY _sdc_extracted_at DESC
-        ) AS row_num
-    FROM ecommerce
+    {{ ga4.ga4_goal_ecommerce_site_name("JSON_VALUE(data, '$.sessionSourceMedium')", "JSON_VALUE(data, '$.sessionCampaignName')") }},
+    1 AS row_num  -- keep the published tap schema
+    FROM tap_rows
 ),
 {% endif %}
 channels AS (
@@ -114,8 +106,7 @@ SELECT *,
         WHEN LOWER(site_name) LIKE '%youtube%' THEN 'Paid Display'
         ELSE 'Unknown'
     END AS channel
-FROM deduplicated_data
-{% if not use_transfer %}WHERE row_num = 1{% endif %}),
+FROM deduplicated_data),
 with_channel AS (
 select *,
   CASE 

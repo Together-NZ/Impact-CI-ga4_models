@@ -27,7 +27,14 @@ deduplicated_data AS (
   FROM transfer_input AS g
 ),
 {% else %}
-WITH deduplicated_data AS (
+WITH tap_rows AS (
+  {{ ga4.ga4_tap_rows(source_name, table_name, [
+    'sessionSourceMedium', 'sessionCampaignName', 'sessionManualAdContent', 'eventName',
+    'pageLocation', 'hostName', 'customEvent:serviceType[screen_view]',
+    'customEvent:form_type', 'customEvent:event_category'
+  ]) }}
+),
+deduplicated_data AS (
   SELECT 
     PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) AS date,
     IF (CONTAINS_SUBSTR(JSON_VALUE(data, '$.sessionSourceMedium'), '/'),
@@ -54,32 +61,8 @@ WITH deduplicated_data AS (
     _sdc_sequence,
     _sdc_table_version,
     -- Apply the CASE statement here to transform raw_sessionSourceMedium into categories
-    {{ ga4.ga4_goal_a_site_name("JSON_VALUE(data, '$.sessionSourceMedium')", "JSON_VALUE(data, '$.sessionCampaignName')") }},
-    
-    ROW_NUMBER() OVER (
-      PARTITION BY 
-        PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')),
-        JSON_VALUE(data, '$.sessionSourceMedium'),
-        JSON_VALUE(data, '$.sessionCampaignName'),
-        JSON_VALUE(data, '$.sessionManualAdContent'),
-        JSON_VALUE(data, '$.eventName'),
-        JSON_VALUE(data, '$.pageLocation'),
-        JSON_VALUE(data, '$.hostName'),
-        JSON_VALUE(data,'$."customEvent:serviceType[screen_view]"'),
-        JSON_VALUE(data,'$.pageLocation'),
-        
-        JSON_VALUE(data,'$.customEvent:form_type'),
-        JSON_VALUE(data,'$.customEvent:event_category')
-      ORDER BY _sdc_extracted_at DESC, _sdc_received_at DESC
-    ) AS row_num
-
-  FROM 
-    {{ source(source_name, table_name) }}
-    {% if is_incremental() %}
-    WHERE
-      _sdc_batched_at >= TIMESTAMP(DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY))
-      AND PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-    {% endif %}
+    {{ ga4.ga4_goal_a_site_name("JSON_VALUE(data, '$.sessionSourceMedium')", "JSON_VALUE(data, '$.sessionCampaignName')") }}
+  FROM tap_rows
 ),
 {% endif %}
 filtered_creatives as (
@@ -115,7 +98,6 @@ SELECT *
 FROM final_result
 {% else %}
 final_result AS (
--- Select only the latest row for each unique combination of keys
 SELECT
   date,
   sessionSourceMedium,
@@ -138,7 +120,6 @@ SELECT
   _sdc_table_version,
   site_name
 FROM filtered_creatives
-WHERE row_num = 1 
 ),
 remove_outdated_data AS (
   SELECT * FROM final_result

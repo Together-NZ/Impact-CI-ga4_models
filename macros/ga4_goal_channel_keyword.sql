@@ -6,7 +6,12 @@ deduplicated AS (
   SELECT * FROM keyword_rows
 ),
 {% else %}
-WITH raw_data as ( SELECT
+WITH tap_rows AS (
+  {{ ga4.ga4_tap_rows(source_name, table_name, [
+    'sessionSourceMedium', 'sessionCampaignName', 'eventName', 'googleAdsKeyword', 'sessionManualAdContent'
+  ]) }}
+),
+deduplicated AS ( SELECT
   JSON_VALUE(data,'$.sessionCampaignName') AS sessionCampaignName,
   JSON_VALUE(data,'$.sessionCampaignName') AS campaign_name,
   PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) AS date,
@@ -80,26 +85,8 @@ WITH raw_data as ( SELECT
             AND (LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpm%' 
                   OR LOWER(JSON_VALUE(data, '$.sessionSourceMedium')) LIKE '%cpc%') THEN 'twitter'
         ELSE SPLIT(JSON_VALUE(data, '$.sessionSourceMedium'),'/')[OFFSET(0)]
-    END AS site_name,
-      ROW_NUMBER() OVER (
-      PARTITION BY 
-        PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')),
-        JSON_VALUE(data, '$.sessionSourceMedium'),
-        JSON_VALUE(data, '$.sessionCampaignName'),
-        JSON_VALUE(data, '$.eventName'),
-        JSON_VALUE(data,'$.googleAdsKeyword'),
-        JSON_VALUE(data,'$.sessionManualAdContent')
-      ORDER BY _sdc_extracted_at DESC
-    ) AS row_num
-  FROM {{ source(source_name, table_name) }}
-  {% if is_incremental() %}
-  WHERE
-    _sdc_batched_at >= TIMESTAMP(DATE_SUB(CURRENT_DATE(), INTERVAL 2 DAY))
-    AND PARSE_DATE('%Y%m%d', JSON_VALUE(data, '$.date')) >= DATE_SUB(CURRENT_DATE(), INTERVAL 30 DAY)
-  {% endif %}
-),
-deduplicated AS (
-  SELECT * FROM raw_data WHERE row_num = 1
+    END AS site_name
+  FROM tap_rows
 ),
 {% endif %}
 with_publisher AS (
@@ -216,7 +203,7 @@ funnel_decleration AS (
 ),
 ga4_reporting AS (
 SELECT
-  filtered_creatives.* EXCEPT({% if not from_transfer %}row_num, {% endif %}publisher),
+  filtered_creatives.* EXCEPT(publisher),
   COALESCE(NULLIF(TRIM(funnel_media_source.publisher), ''), filtered_creatives.publisher) AS publisher,
   COALESCE(funnel_media_source.funnel, 'OTHER') AS funnel,
   COALESCE(NULLIF(TRIM(funnel_media_source.media_format), ''), 'OTHER') AS media_format,
